@@ -32,21 +32,23 @@ Fica de fora, de propósito:
 | Checkout | `checkout.html#dados` `#entrega` `#pagamento` `#confirmacao` | Fechar pedido |
 | Sobre | `sobre.html` | Institucional |
 | Trocas e devoluções | `trocas.html` | Política, ainda provisória |
-| Contato | `contato.html` | WhatsApp, Instagram, mapa |
+| Contato | `contato.html` | Instagram, mapa e o botão de dúvidas |
 | Não encontrada | `404.html` | Página simples, sem depender de CSS externo |
 
 ## Fluxo de compra
 
+A venda fecha no site, no mesmo desenho do checkout da Nuvemshop. O WhatsApp não entra no pedido.
+
 1. A pessoa entra na home ou numa coleção e abre uma peça.
 2. Escolhe cor e tamanho. O botão respeita o estoque de exemplo daquela variação.
 3. **Adicionar ao carrinho** abre a gaveta. Dá para mudar a quantidade, tirar a peça ou ir para a página do carrinho.
-4. No carrinho, um CEP de 8 números libera a estimativa de entrega. O valor não muda com o CEP: é o exemplo do `config.js`.
-5. **Fechar pedido** segue quatro passos:
-   - **Dados** — nome, e-mail e telefone. Ficam só na aba.
-   - **Entrega** — delivery em Ilhéus, retirada no Vintage Mall ou Correios. Retirada não pede endereço.
-   - **Pagamento** — Pix simulado, cartão simulado (nenhum número é digitado) ou finalizar pelo WhatsApp, que abre uma conversa com o resumo para o número da loja.
-   - **Confirmação** — número de exemplo `BD-` e o aviso de que nada foi cobrado e nada foi enviado.
-6. O carrinho é esvaziado na confirmação. Atualizar a página de confirmação ainda mostra o pedido desta aba.
+4. No carrinho, o CEP consulta o ViaCEP e mostra as opções de frete de exemplo. **Fechar pedido** segue no checkout da própria loja:
+   - **Identificação** — e-mail, nome, CPF e telefone. Ficam só na aba. Nada é enviado.
+   - **Entrega** — de novo o CEP. Se o ViaCEP responder, a rua é preenchida; se falhar, o endereço é manual. Opções de exemplo: entrega em Ilhéus (quando a cidade do CEP é Ilhéus, ou quando a consulta falha), retirada no Vintage Mall, Correios PAC e Correios SEDEX.
+   - **Pagamento** — no molde do Nuvem Pago: Pix (QR e código fictícios), cartão de crédito com seletor de parcelas (sem juros até o limite do `config.js`, depois juros de exemplo) e boleto (linha digitável fictícia). Nenhum número de cartão é pedido. Cada meio liga e desliga no `config.js`.
+   - **Confirmação** — número sequencial a partir de `#1001`, status (aguardando Pix, pagamento simulado ou aguardando compensação do boleto), resumo e o aviso de que nada foi cobrado.
+5. O carrinho é esvaziado na confirmação. Atualizar a página de confirmação ainda mostra o pedido desta aba.
+6. O botão verde **Dúvidas? Fale com a gente** abre o WhatsApp só com a frase de atendimento. A mensagem não leva itens, valor nem número de pedido.
 
 ## Funcionalidades
 
@@ -57,10 +59,10 @@ Fica de fora, de propósito:
 - Busca pelo nome, descrição, marca e SKU.
 - Variação de cor e tamanho, com estoque por combinação. Peça esgotada aparece na grade e não entra no carrinho.
 - Guia de tamanhos com as células “a confirmar”.
-- Frete de exemplo na ficha, no carrinho e no checkout.
-- Três meios de pagamento de exemplo, cada um desligável.
-- Mensagem de WhatsApp com o resumo do pedido, pronta para a conversa com Tay e Dulce.
-- Formulário de contato que só monta a mensagem. Não há servidor.
+- Frete de exemplo na ficha, no carrinho e no checkout, com PAC e SEDEX separados.
+- Pix, cartão com parcelamento e boleto, cada um desligável. Sem WhatsApp no pagamento.
+- Botão flutuante só de atendimento, com o número da landing e a frase “Dúvidas? Fale com a gente”.
+- Contato sem formulário que monte pedido. Não há servidor.
 - Site estático, sem build e sem serviço pago. Links relativos, para funcionar em `/boutique-dende-loja/`.
 - Carrinho persiste se a pessoa fechar e abrir o navegador. O checkout some quando a aba fecha.
 
@@ -71,15 +73,15 @@ Fica de fora, de propósito:
 | Nome, slogan, Tay & Dulce, texto de apresentação, “quando acaba, acaba” | Da landing. Pode ir para a loja. |
 | Vintage Mall, loja 22, Centro, Ilhéus – BA | Da landing. |
 | Horário | A landing manda consultar pelo WhatsApp. Não inventar grade. |
-| WhatsApp (73) 98106-3659 e @boutique_dende | Da landing. |
+| WhatsApp (73) 98106-3659 | Da landing. No protótipo aparece só no botão de atendimento. |
 | “Mais de 6 mil seguidoras” | Da landing. Conferir o número na hora de publicar. |
 | Fotos | As 12 do Instagram já usadas na landing. Várias peças de exemplo compartilham a mesma foto, e o texto da ficha diz isso. |
 | Nomes, preços, SKUs `EX-001`…, estoques e descrições de produto | Exemplo. Não importar isso para a Nuvemshop como catálogo real. |
 | Marca Feline no body e no kimono, Dress To no vestido listrado | A marca aparece na própria foto. O restante das peças está sem marca. |
 | Shoulder, Animale Jeans e Cantão | Citadas na landing. O filtro existe e a listagem explica que o exemplo ainda não tem peça dessas grifes. |
 | Desfile e Dia das Mães | Destaques citados na landing. A escolha de quais peças entram é exemplo. |
-| Delivery R$ 18 em 1 dia útil, Correios R$ 32,90 em 5 a 12 dias úteis, retirada grátis “a combinar” | Exemplo, no `config.js`. |
-| Pix, cartão e “finalizar pelo WhatsApp” | Opções do protótipo, ainda não fechadas. O cartão não tem campo de número. |
+| Entrega em Ilhéus R$ 18 em 1 dia útil, PAC R$ 28,90 em 8 a 14 dias, SEDEX R$ 46,50 em 3 a 6 dias, retirada grátis “a combinar” | Exemplo, no `config.js`. Não é a tabela dos Correios. |
+| Pix, cartão (até 6×, sem juros até 3×, depois 1,99% ao mês de exemplo) e boleto | Demonstração no molde do Nuvem Pago. Códigos fictícios. O cartão não pede número. |
 | Trocas e devoluções | Estrutura provisória. O direito de arrependimento de 7 dias é a regra geral do Código de Defesa do Consumidor para compra fora da loja, não uma política redigida pela boutique. Prazo de troca por tamanho, estado da peça e quem paga o envio estão em branco. |
 | Guia de medidas | Sem números. A tabela oficial ainda não foi passada. |
 | Composição e cuidados | “A confirmar” em cada ficha. |
@@ -89,8 +91,8 @@ Fica de fora, de propósito:
 
 Estão concentradas no `config.js`, com `ativo: true/false`.
 
-1. **Pagamento.** Padrão do protótipo: Pix, cartão simulado e finalizar pelo WhatsApp. Na loja real, Pix e cartão tendem a ser Nuvem Pago (ou Mercado Pago). O WhatsApp é o canal que a loja já usa. Falta decidir se ele convive com o checkout ou se o checkout passa a ser o caminho principal e o WhatsApp fica só para atendimento.
-2. **Entrega.** Padrão: delivery em Ilhéus, retirada no Vintage Mall e Correios, com preço e prazo de exemplo. Falta a taxa real, os bairros, o prazo de retirada e se haverá envio nacional.
+1. **Pagamento.** O caminho é o checkout nativo. O protótipo liga Pix, cartão e boleto. Na loja real isso é Nuvem Pago (Mercado Pago só se a loja preferir outro intermediador). O WhatsApp não fecha venda.
+2. **Entrega.** Padrão de exemplo: entrega em Ilhéus, retirada no Vintage Mall, PAC e SEDEX. Falta a taxa real, os bairros, o prazo de retirada e se haverá envio nacional. O parcelamento (máximo de parcelas, até onde é sem juros, taxa) também é exemplo no `config.js`.
 3. **Número de produtos.** O protótipo usa 24 peças para a vitrine, o filtro e a variação fazerem sentido. O catálogo real é o que Tay e Dulce venderem. A Nuvemshop não cobra por produto.
 
 ## Como isso fica na Nuvemshop
@@ -136,26 +138,32 @@ A ajuda da Nuvemshop permite até 3 tipos de variação. Muita combinação na m
 
 O guia de tamanhos pode ser uma página institucional ou um bloco na ficha, quando a loja passar a tabela.
 
+### Carrinho e checkout nativo
+
+O carrinho da Nuvemshop guarda a peça, a variação e a quantidade. O checkout é o da própria plataforma, na ordem que o protótipo mostra: identificação (e-mail, nome, CPF, telefone), entrega com CEP, pagamento e confirmação com número de pedido. O pedido cai em **Vendas** no painel, com status (aguardando pagamento, pago, etc.). Pagamento e pedido ficam 100% na Nuvemshop. Este protótipo não envia nada para lugar nenhum: o número `#1001` só existe no navegador para a demonstração.
+
 ### Meios de pagamento
 
-- **Nuvem Pago** como caminho principal: Pix e cartão no checkout da própria Nuvemshop.
-- **Mercado Pago** como alternativa, se a loja já tiver conta ou preferir a taxa de lá. Também existem PagSeguro, PayPal e outros no ecossistema; não precisa instalar vários ao mesmo tempo.
-- **Finalizar pelo WhatsApp** não é um meio de pagamento da Nuvemshop. No protótipo está no `config.js` porque a loja vende assim hoje. Na loja real, o equivalente é um botão que abre a conversa. Se elas quiserem os dois, o checkout cobra por Nuvem Pago e o WhatsApp continua para quem prefere falar com a Tay e a Dulce.
+- **Nuvem Pago** como caminho: Pix, cartão de crédito (com as parcelas que a conta permitir) e boleto, dentro do checkout. O protótipo imita essa tela sem cobrar e sem pedir número de cartão.
+- **Mercado Pago** só se a loja preferir outro intermediador. Não instalar vários ao mesmo tempo.
+- Não há “finalizar pelo WhatsApp”. Venda por mensagem ficaria fora do pedido, do estoque e do pagamento.
 
 Nada de pedir número de cartão fora do checkout do intermediador.
 
 ### Frete
 
 1. Cadastrar o centro de distribuição em Ilhéus (o endereço completo a loja confirma; a landing só traz Vintage Mall, loja 22, Centro).
-2. **Nuvem Envio** e/ou contrato dos **Correios** para envio nacional. O cálculo usa peso (kg, com ponto: `0.300`) e altura, largura e comprimento em cm. Sem isso o frete não calcula.
-3. **Delivery em Ilhéus:** entrega personalizada em Configurações → Meios de envio, com nome claro, preço fixo (ou grátis) e zona limitada à cidade ou à faixa de CEP. A ajuda da Nuvemshop indica esse recurso a partir do plano Essencial. O valor de R$ 18 do protótipo é só exemplo.
-4. **Retirada no Vintage Mall:** opção de retirar na loja, ou uma entrega personalizada grátis com esse nome, apontando para a loja 22. O prazo “a combinar” pode virar um texto curto no nome do frete, por exemplo “Retirada na loja 22 — combinar horário”.
+2. **Nuvem Envio** e/ou contrato dos **Correios** para PAC e SEDEX. O cálculo real usa peso (kg, com ponto: `0.300`) e altura, largura e comprimento em cm. Sem isso o frete não calcula. Os R$ 28,90 e R$ 46,50 do protótipo são exemplo, não a tabela.
+3. **Entrega em Ilhéus:** entrega personalizada em Configurações → Meios de envio, com nome claro, preço fixo (ou grátis) e zona limitada à cidade ou à faixa de CEP. A ajuda da Nuvemshop indica esse recurso a partir do plano Essencial. O valor de R$ 18 é só exemplo.
+4. **Retirada no Vintage Mall:** opção de retirar na loja, ou uma entrega personalizada grátis com esse nome, apontando para a loja 22.
 
-### WhatsApp e aplicativos
+No protótipo o CEP chama o ViaCEP só para preencher logradouro, bairro e cidade. Se a consulta falhar, a pessoa digita o endereço e os fretes de exemplo continuam na tela.
 
-- Botão flutuante: um aplicativo da Loja de Aplicativos, buscando “WhatsApp”. Um só. Número `5573981063659`, mensagem parecida com a da landing: “Olá! Quero comprar na Boutique Dendê.”
+### WhatsApp — só atendimento
+
+- Um botão flutuante, pelo aplicativo da Loja de Aplicativos (buscar “WhatsApp”). Número `5573981063659`. Texto de abertura: “Olá! Tenho uma dúvida sobre a Boutique Dendê.” Sem resumo de carrinho e sem número de pedido.
 - O tema Tulum / Morelia já cobre Instagram, banners e newsletter. Não empilhar app de feed, de avaliações ou de popup antes da loja ter movimento.
-- Se a decisão for manter pedido pelo WhatsApp, o mesmo botão (ou um app de “compra pelo WhatsApp”) leva o resumo. O protótipo mostra o texto que essa mensagem precisa ter: peças, variação, quantidade, subtotal, entrega e total.
+- Não usar aplicativo de “compra pelo WhatsApp”. O pedido tem de nascer no checkout para existir no painel.
 
 ### Domínio
 

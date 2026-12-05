@@ -18,7 +18,7 @@ Abra `http://127.0.0.1:8080/`. Os links são relativos, então o mesmo pacote fu
 
 ## O que mexer primeiro
 
-- `config.js` — ligar ou desligar Pix, cartão simulado, WhatsApp e as formas de entrega. Preço e prazo de frete também ficam aqui.
+- `config.js` — ligar ou desligar Pix, cartão e boleto, o parcelamento de exemplo e as formas de entrega (Ilhéus, retirada, PAC, SEDEX). O WhatsApp desse arquivo é só a frase de atendimento.
 - `data/produtos.js` — catálogo de exemplo. Está marcado no topo do arquivo.
 
 ## Publicar em kauan-gattward/boutique-dende-loja

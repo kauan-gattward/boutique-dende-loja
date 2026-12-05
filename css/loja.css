@@ -335,17 +335,33 @@ body.carrinho-aberto .gaveta { transform: none; }
   position: fixed;
   right: 16px;
   bottom: 16px;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
+  width: auto;
+  max-width: calc(100% - 2rem);
+  min-height: 58px;
+  padding: 0.45rem 0.9rem 0.45rem 0.5rem;
+  border-radius: 999px;
   background: #25D366;
-  display: grid;
-  place-items: center;
+  color: #fff;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   box-shadow: 0 10px 25px -8px rgba(0, 0, 0, 0.45);
   z-index: 25;
   transition: transform 0.2s ease;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.15;
 }
-.float:hover { transform: translateY(-2px); }
+.float:hover { transform: translateY(-2px); color: #fff; }
+.float strong { display: block; font-weight: 600; }
+.float small { display: block; font-weight: 400; }
+.cep-linha { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: end; }
+.cep-linha .btn { margin-bottom: 0; }
+.status-pedido { font-weight: 500; margin: 0.2rem 0 0.8rem; }
+@media (max-width: 420px) {
+  .float-numero { display: none; }
+}
 body.menu-aberto .float,
 body.carrinho-aberto .float,
 body.filtros-abertos .float,

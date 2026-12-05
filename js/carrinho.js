@@ -4,6 +4,7 @@
   var BD = globalThis.BD;
   var freteEscolhido = BD.lerSession(BD.CFG.armazenamento.frete, "");
   var cepValor = "";
+  var consulta = null;
 
   function render() {
     var linhas = BD.linhasCarrinho();
@@ -12,8 +13,11 @@
         '<h1>Carrinho</h1><div class="caixa"><p>Sua sacola está vazia.</p><p><a class="btn" href="produtos.html">Ver peças</a></p></div></div>';
       return;
     }
-    var frete = BD.fretePorId(freteEscolhido);
+    var listaFrete = consulta ? BD.fretesParaContexto({ consultou: true, ok: !!consulta.ok, cidade: consulta.cidade || "" }) : [];
+    var frete = listaFrete.filter(function (item) { return item.id === freteEscolhido; })[0] || null;
     var total = BD.subtotal() + (frete ? frete.preco : 0);
+    var avisoCep = !consulta ? "Calcule pelo CEP para ver entrega em Ilhéus, retirada, PAC e SEDEX." : (consulta.ok ? "CEP de " + consulta.cidade + ". Valores de exemplo, não são a tabela dos Correios." : "Consulta de CEP indisponível. Os fretes de exemplo continuam disponíveis.");
+    var opcoesFrete = consulta ? BD.htmlFretes(frete ? frete.id : "", "frete-carrinho", listaFrete) : "";
     var itens = linhas.map(function (linha) {
       var item = linha.item;
       var chave = BD.chaveItem(item.id, item.cor, item.tamanho);
@@ -31,9 +35,9 @@
       "<h1>Carrinho</h1><div class=\"carrinho-layout\"><div>" + itens + "</div>" +
       '<aside class="resumo"><h2>Resumo</h2><div class="linha-preco"><span>Subtotal</span><strong>' + BD.brl(BD.subtotal()) + "</strong></div>" +
       "<fieldset><legend>Estimativa de entrega (exemplo)</legend>" +
-      '<label class="campo"><span>CEP</span><input id="cep-carrinho" inputmode="numeric" maxlength="9" placeholder="00000-000" value="' + BD.esc(cepValor) + '"></label>' +
-      '<div id="fretes-carrinho">' + BD.htmlFretes(freteEscolhido, "frete-carrinho") + "</div>" +
-      '<p class="nota">Os preços e prazos não vêm dos Correios. São exemplos e ainda não foram fechados com a loja.</p></fieldset>' +
+      '<div class="cep-linha"><label class="campo"><span>CEP</span><input id="cep-carrinho" inputmode="numeric" maxlength="9" placeholder="00000-000" value="' + BD.esc(cepValor) + '"></label>' +
+      '<button type="button" class="btn ghost sm" id="calcular-frete-carrinho">Calcular</button></div>' +
+      '<p class="nota">' + BD.esc(avisoCep) + '</p><div id="fretes-carrinho">' + opcoesFrete + "</div></fieldset>" +
       '<div class="linha-preco"><span>' + (frete ? "Total com a entrega de exemplo" : "Total sem entrega") + "</span><strong>" + BD.brl(frete ? total : BD.subtotal()) + "</strong></div>" +
       '<p><a class="btn cheia" href="checkout.html">Fechar pedido</a></p><p><a href="produtos.html">Continuar escolhendo</a></p></aside></div></div>';
     var marcado = raiz.querySelector('input[name="frete-carrinho"]:checked');
@@ -43,6 +47,22 @@
   }
 
   raiz.addEventListener("click", function (evento) {
+    if (evento.target.id === "calcular-frete-carrinho") {
+      var cep = BD.digitos(cepValor);
+      if (cep.length !== 8) {
+        BD.toast("Informe um CEP com 8 números.");
+        return;
+      }
+      evento.target.disabled = true;
+      evento.target.textContent = "Consultando…";
+      BD.consultarCep(cep).then(function (resultado) {
+        consulta = resultado;
+        var lista = BD.fretesParaContexto({ consultou: true, ok: !!resultado.ok, cidade: resultado.cidade || "" });
+        if (!lista.some(function (item) { return item.id === freteEscolhido; })) freteEscolhido = "";
+        render();
+      });
+      return;
+    }
     var botao = evento.target.closest("[data-acao]");
     if (!botao) return;
     var acao = botao.getAttribute("data-acao");

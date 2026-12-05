@@ -18,7 +18,9 @@
     lead: "Moda exclusiva com o calor da Bahia. Peças selecionadas a cada estação por Tay & Dulce, para você se sentir única.",
     whatsapp: "5573981063659",
     whatsappExibicao: "(73) 98106-3659",
-    whatsappMensagem: "Olá! Quero comprar na Boutique Dendê.",
+    /* Só atendimento. Nunca incluir carrinho, pedido ou pedido de compra. */
+    whatsappMensagem: "Olá! Tenho uma dúvida sobre a Boutique Dendê.",
+    whatsappRotulo: "Dúvidas? Fale com a gente",
     instagramUrl: "https://www.instagram.com/boutique_dende/",
     instagramHandle: "@boutique_dende",
     seguidoras: "Mais de 6 mil seguidoras acompanham novidades, bastidores, desfiles e looks das clientes.",
@@ -34,7 +36,15 @@
       carrinho: "bd_carrinho_v1",
       checkout: "bd_checkout_v1",
       frete: "bd_frete_v1",
-      pedido: "bd_pedido_v1"
+      pedido: "bd_pedido_v1",
+      pedidoNumero: "bd_pedido_seq_v1"
+    },
+    /* Parcelamento de exemplo do cartão. semJurosAte inclui essa parcela. jurosMensal é % ao mês, tabela Price, só ilustrativo. */
+    parcelamento: {
+      maxParcelas: 6,
+      semJurosAte: 3,
+      jurosMensal: 1.99,
+      minimoParcela: 15
     },
     tamanhosOrdem: ["PP", "P", "M", "G", "GG", "Único"],
     categorias: [
@@ -73,56 +83,71 @@
       { id: "desfile", nome: "Desfile" },
       { id: "dia-das-maes", nome: "Dia das Mães" }
     ],
+    /* Meios no molde do Nuvem Pago. Desligue com ativo: false. Não há opção de WhatsApp. */
     pagamentos: [
       {
         id: "pix",
         ativo: true,
         nome: "Pix",
-        texto: "Simulado. Na loja da Nuvemshop, o caminho natural é Nuvem Pago ou Mercado Pago. Aqui nenhum Pix é cobrado."
+        texto: "Demonstração no molde do Nuvem Pago. Nenhum Pix é gerado de verdade."
       },
       {
         id: "cartao",
         ativo: true,
-        nome: "Cartão (simulado)",
-        texto: "Nenhum número de cartão é pedido ou guardado. É só a opção visual do checkout."
+        nome: "Cartão de crédito",
+        texto: "Demonstração com parcelamento de exemplo. Nenhum número de cartão é pedido."
       },
       {
-        id: "whatsapp",
+        id: "boleto",
         ativo: true,
-        nome: "Finalizar pelo WhatsApp",
-        texto: "Monta uma mensagem com o resumo do pedido para o WhatsApp da loja. Nada é enviado sozinho."
+        nome: "Boleto",
+        texto: "Demonstração. A linha digitável é fictícia e não deve ser paga."
       }
     ],
     fretes: [
       {
         id: "delivery-ilheus",
         ativo: true,
-        nome: "Delivery em Ilhéus",
+        nome: "Entrega em Ilhéus",
         texto: "Entrega na cidade. Valor e prazo de exemplo — a loja ainda não fechou a taxa nem os bairros.",
         preco: 18,
         prazo: "1 dia útil",
         exemplo: true,
-        pedeEndereco: true
+        pedeEndereco: true,
+        soIlheus: true
       },
       {
         id: "retirada-vintage",
         ativo: true,
         nome: "Retirada no Vintage Mall",
-        texto: "Vintage Mall, loja 22, Centro. O prazo é exemplo: a combinar pelo WhatsApp.",
+        texto: "Vintage Mall, loja 22, Centro. Prazo de exemplo: a combinar na loja.",
         preco: 0,
         prazo: "a combinar",
         exemplo: true,
-        pedeEndereco: false
+        pedeEndereco: false,
+        soIlheus: false
       },
       {
-        id: "correios",
+        id: "correios-pac",
         ativo: true,
-        nome: "Correios",
-        texto: "Envio nacional de exemplo. Na Nuvemshop o valor sai do Nuvem Envio ou dos Correios, conforme peso e CEP.",
-        preco: 32.9,
-        prazo: "5 a 12 dias úteis",
+        nome: "Correios PAC",
+        texto: "Valor e prazo de exemplo. Na Nuvemshop o cálculo sai do Nuvem Envio ou dos Correios.",
+        preco: 28.9,
+        prazo: "8 a 14 dias úteis",
         exemplo: true,
-        pedeEndereco: true
+        pedeEndereco: true,
+        soIlheus: false
+      },
+      {
+        id: "correios-sedex",
+        ativo: true,
+        nome: "Correios SEDEX",
+        texto: "Valor e prazo de exemplo, mais rápido que o PAC. Não é a tabela oficial dos Correios.",
+        preco: 46.5,
+        prazo: "3 a 6 dias úteis",
+        exemplo: true,
+        pedeEndereco: true,
+        soIlheus: false
       }
     ]
   };

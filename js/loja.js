@@ -209,8 +209,87 @@
     return frete.preco === 0 ? "Grátis" : brl(frete.preco);
   }
 
-  function linkWhatsapp(texto) {
-    return "https://wa.me/" + CFG.whatsapp + "?text=" + encodeURIComponent(texto || CFG.whatsappMensagem);
+  function linkWhatsapp() {
+    return "https://wa.me/" + CFG.whatsapp + "?text=" + encodeURIComponent(CFG.whatsappMensagem);
+  }
+
+  function cidadeChave(nome) {
+    return String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  }
+
+  function fretesParaContexto(ctx) {
+    ctx = ctx || {};
+    return fretesAtivos().filter(function (frete) {
+      if (!frete.soIlheus) return true;
+      if (!ctx.consultou || !ctx.ok) return true;
+      return cidadeChave(ctx.cidade) === "ilheus";
+    });
+  }
+
+  function consultarCep(cep) {
+    var limpo = digitos(cep);
+    if (limpo.length !== 8) return Promise.resolve({ ok: false, motivo: "invalido" });
+    var controle = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = setTimeout(function () {
+      if (controle) controle.abort();
+    }, 4500);
+    var opcoes = controle ? { signal: controle.signal } : {};
+    return fetch("https://viacep.com.br/ws/" + limpo + "/json/", opcoes).then(function (resposta) {
+      clearTimeout(timer);
+      if (!resposta.ok) return { ok: false, motivo: "falha" };
+      return resposta.json().then(function (dados) {
+        if (!dados || dados.erro) return { ok: false, motivo: "nao-encontrado" };
+        return {
+          ok: true,
+          rua: dados.logradouro || "",
+          bairro: dados.bairro || "",
+          cidade: dados.localidade || "",
+          uf: dados.uf || ""
+        };
+      });
+    }).catch(function () {
+      clearTimeout(timer);
+      return { ok: false, motivo: "falha" };
+    });
+  }
+
+  function cpfValido(valor) {
+    var d = digitos(valor);
+    if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+    function dv(base) {
+      var soma = 0;
+      var peso = base.length + 1;
+      for (var i = 0; i < base.length; i += 1) soma += Number(base[i]) * (peso - i);
+      var resto = (soma * 10) % 11;
+      return resto === 10 ? 0 : resto;
+    }
+    return dv(d.slice(0, 9)) === Number(d[9]) && dv(d.slice(0, 10)) === Number(d[10]);
+  }
+
+  function parcelas(total) {
+    var cfg = CFG.parcelamento || { maxParcelas: 1, semJurosAte: 1, jurosMensal: 0, minimoParcela: 0 };
+    var lista = [];
+    var maximo = Math.max(1, Number(cfg.maxParcelas) || 1);
+    var semJurosAte = Math.max(1, Number(cfg.semJurosAte) || 1);
+    var taxa = Number(cfg.jurosMensal) || 0;
+    var minimo = Number(cfg.minimoParcela) || 0;
+    for (var n = 1; n <= maximo; n += 1) {
+      var semJuros = n <= semJurosAte;
+      var valorParcela;
+      var totalFinal;
+      if (semJuros || n === 1 || taxa <= 0) {
+        totalFinal = total;
+        valorParcela = total / n;
+      } else {
+        var i = taxa / 100;
+        var fator = Math.pow(1 + i, n);
+        valorParcela = total * (i * fator) / (fator - 1);
+        totalFinal = valorParcela * n;
+      }
+      if (n > 1 && valorParcela + 0.001 < minimo) break;
+      lista.push({ n: n, semJuros: semJuros, valorParcela: valorParcela, totalFinal: totalFinal });
+    }
+    return lista;
   }
 
   function lerFiltros() {
@@ -333,8 +412,9 @@
     }).join('<span aria-hidden="true"> / </span>') + "</nav>";
   }
 
-  function htmlFretes(selecionado, nome) {
-    return fretesAtivos().map(function (frete) {
+  function htmlFretes(selecionado, nome, lista) {
+    var fonte = lista || fretesAtivos();
+    return fonte.map(function (frete) {
       var marcado = frete.id === selecionado ? " checked" : "";
       return '<label class="opcao-frete"><input type="radio" name="' + esc(nome) + '" value="' + esc(frete.id) + '"' + marcado + ">" +
         "<span><strong>" + esc(frete.nome) + "</strong><small>exemplo · " + esc(frete.prazo) + "</small><em>" + esc(frete.texto) + "</em></span>" +
@@ -376,7 +456,6 @@
         '<button type="button" class="icone abre-busca" id="abre-busca" aria-label="Abrir busca">' +
           '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>' +
         "</button>" +
-        '<a class="btn sm topo-wa" data-wa href="https://wa.me/' + esc(CFG.whatsapp) + '">WhatsApp</a>' +
         '<button type="button" class="icone" id="abre-carrinho" aria-label="Abrir carrinho">' +
           '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>' +
           '<span class="selo-qtd" data-qtd hidden>0</span>' +
@@ -399,8 +478,7 @@
         "<div><img src=\"assets/logo.jpg\" alt=\"\"><p class=\"script\">" + esc(CFG.slogan) + "</p>" +
           "<p>por " + esc(CFG.donas) + " • " + esc(CFG.local.nome) + ", " + esc(CFG.local.linha) + "</p></div>" +
         "<div><h2>Loja</h2><ul><li><a href=\"produtos.html\">Todas as peças</a></li>" + loja + "<li><a href=\"sobre.html\">Sobre</a></li></ul></div>" +
-        "<div><h2>Ajuda</h2><ul><li><a href=\"trocas.html\">Trocas e devoluções</a></li><li><a href=\"contato.html\">Contato</a></li><li><a href=\"carrinho.html\">Carrinho</a></li>" +
-          '<li><a data-wa href="https://wa.me/' + esc(CFG.whatsapp) + '">WhatsApp ' + esc(CFG.whatsappExibicao) + "</a></li></ul></div>" +
+        "<div><h2>Ajuda</h2><ul><li><a href=\"trocas.html\">Trocas e devoluções</a></li><li><a href=\"contato.html\">Contato</a></li><li><a href=\"carrinho.html\">Carrinho</a></li></ul></div>" +
         "<div><h2>Visite</h2><p>" + esc(CFG.local.nome) + "<br>" + esc(CFG.local.linha) + "</p><p>" + esc(CFG.local.horario) + "</p>" +
           '<p><a data-maps href="' + esc(CFG.local.maps) + '" target="_blank" rel="noopener">Abrir no Google Maps</a><br>' +
           '<a data-ig href="' + esc(CFG.instagramUrl) + '" target="_blank" rel="noopener">' + esc(CFG.instagramHandle) + "</a></p></div>" +
@@ -432,9 +510,9 @@
           "<tr><td>GG</td><td>a confirmar</td><td>a confirmar</td><td>a confirmar</td></tr>" +
           "</tbody></table><p class=\"nota\">Modelo de exemplo, a confirmar com Tay e Dulce.</p></div></div>" +
       '<div id="toast" class="toast" role="status" aria-live="polite"></div>' +
-      '<a class="float" data-wa aria-label="WhatsApp" href="https://wa.me/' + esc(CFG.whatsapp) + '">' +
-        '<svg viewBox="0 0 32 32" width="30" height="30" fill="#fff" aria-hidden="true"><path d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5 1-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.6 3.6 0 0 0-1.1 2.7 6.3 6.3 0 0 0 1.3 3.3 14.4 14.4 0 0 0 5.5 4.9c2 .9 2.8 1 3.9.8a3.3 3.3 0 0 0 2.1-1.5 2.7 2.7 0 0 0 .2-1.5c-.1-.2-.3-.3-.6-.5z"/></svg>' +
-      "</a>";
+      '<a class="float" data-wa aria-label="' + esc(CFG.whatsappRotulo) + '" href="' + esc(linkWhatsapp()) + '">' +
+        '<svg viewBox="0 0 32 32" width="28" height="28" fill="#fff" aria-hidden="true"><path d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5 1-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.6 3.6 0 0 0-1.1 2.7 6.3 6.3 0 0 0 1.3 3.3 14.4 14.4 0 0 0 5.5 4.9c2 .9 2.8 1 3.9.8a3.3 3.3 0 0 0 2.1-1.5 2.7 2.7 0 0 0 .2-1.5c-.1-.2-.3-.3-.6-.5z"/></svg>' +
+        '<span class="float-texto"><strong>Dúvidas?</strong><small>Fale com a gente</small><small class="float-numero">' + esc(CFG.whatsappExibicao) + "</small></span></a>";
   }
 
   function renderGaveta() {
@@ -561,8 +639,7 @@
 
   function ligarAtalhos() {
     document.querySelectorAll("[data-wa]").forEach(function (el) {
-      var texto = el.getAttribute("data-wa");
-      el.href = linkWhatsapp(texto || CFG.whatsappMensagem);
+      el.href = linkWhatsapp();
       el.target = "_blank";
       el.rel = "noopener";
     });
@@ -661,7 +738,13 @@
     pagamentoPorId: pagamentoPorId,
     precoFrete: precoFrete,
     htmlFretes: htmlFretes,
+    fretesParaContexto: fretesParaContexto,
+    consultarCep: consultarCep,
+    cpfValido: cpfValido,
+    parcelas: parcelas,
     linkWhatsapp: linkWhatsapp,
+    lerLocal: function (chave, fallback) { return lerStorage(localStorage, chave, fallback); },
+    gravarLocal: function (chave, valor) { gravarStorage(localStorage, chave, valor); },
     lerFiltros: lerFiltros,
     listar: listar,
     urlLista: urlLista,
