@@ -1,0 +1,685 @@
+/**
+ * Chrome, carrinho (localStorage) e utilidades compartilhadas.
+ * Nenhum dado sai do navegador.
+ */
+(function () {
+  var CFG = globalThis.LOJA_CONFIG;
+  var PRODUTOS = globalThis.PRODUTOS_EXEMPLO;
+  if (!CFG || !PRODUTOS) return;
+
+  function esc(valor) {
+    return String(valor == null ? "" : valor).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function brl(valor) {
+    return Number(valor || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+
+  function hexSeguro(hex) {
+    return /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : "#cccccc";
+  }
+
+  function digitos(valor) {
+    return String(valor || "").replace(/\D/g, "");
+  }
+
+  function lerStorage(tipo, chave, fallback) {
+    try {
+      var bruto = tipo.getItem(chave);
+      if (!bruto) return fallback;
+      return JSON.parse(bruto);
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function gravarStorage(tipo, chave, valor) {
+    try {
+      tipo.setItem(chave, JSON.stringify(valor));
+    } catch (e) {
+      /* modo privado ou cota cheia: a simulação continua só na memória da página */
+    }
+  }
+
+  function categoria(id) {
+    return CFG.categorias.find(function (c) { return c.id === id; }) || null;
+  }
+
+  function colecao(id) {
+    return CFG.colecoes.find(function (c) { return c.id === id; }) || null;
+  }
+
+  function produto(id) {
+    return PRODUTOS.find(function (p) { return p.id === id; }) || null;
+  }
+
+  function temTamanho(p, tamanho) {
+    return p.variacoes.some(function (v) {
+      return Object.prototype.hasOwnProperty.call(v.tamanhos, tamanho);
+    });
+  }
+
+  function estoque(p, cor, tamanho) {
+    var variacao = p.variacoes.find(function (v) { return v.cor === cor; });
+    if (!variacao || !Object.prototype.hasOwnProperty.call(variacao.tamanhos, tamanho)) return 0;
+    return Number(variacao.tamanhos[tamanho]) || 0;
+  }
+
+  function estoqueTotal(p) {
+    return p.variacoes.reduce(function (soma, v) {
+      return soma + Object.keys(v.tamanhos).reduce(function (s, t) {
+        return s + (Number(v.tamanhos[t]) || 0);
+      }, 0);
+    }, 0);
+  }
+
+  function lerCarrinho() {
+    var bruto = lerStorage(localStorage, CFG.armazenamento.carrinho, null);
+    if (!bruto || !Array.isArray(bruto.itens)) return { itens: [] };
+    return {
+      itens: bruto.itens.filter(function (item) {
+        return item && produto(item.id) && item.cor && item.tamanho && Number(item.qtd) > 0;
+      })
+    };
+  }
+
+  function gravarCarrinho(carrinho) {
+    gravarStorage(localStorage, CFG.armazenamento.carrinho, carrinho);
+    document.dispatchEvent(new CustomEvent("bd:carrinho"));
+  }
+
+  function qtdNoCarrinho(id, cor, tamanho) {
+    return lerCarrinho().itens.reduce(function (soma, item) {
+      if (item.id === id && item.cor === cor && item.tamanho === tamanho) return soma + Number(item.qtd);
+      return soma;
+    }, 0);
+  }
+
+  function qtdTotal() {
+    return lerCarrinho().itens.reduce(function (soma, item) { return soma + Number(item.qtd); }, 0);
+  }
+
+  function subtotal() {
+    return lerCarrinho().itens.reduce(function (soma, item) {
+      var p = produto(item.id);
+      return soma + (p ? p.preco * Number(item.qtd) : 0);
+    }, 0);
+  }
+
+  function linhasCarrinho() {
+    return lerCarrinho().itens.map(function (item) {
+      var p = produto(item.id);
+      if (!p) return null;
+      return { item: item, produto: p, total: p.preco * Number(item.qtd) };
+    }).filter(Boolean);
+  }
+
+  function adicionar(id, cor, tamanho, qtd) {
+    qtd = Number(qtd) || 1;
+    var p = produto(id);
+    if (!p) return { ok: false, mensagem: "Peça não encontrada." };
+    var disponivel = estoque(p, cor, tamanho);
+    if (disponivel <= 0) return { ok: false, mensagem: "Esta variação está esgotada no exemplo." };
+    var carrinho = lerCarrinho();
+    var item = carrinho.itens.find(function (i) {
+      return i.id === id && i.cor === cor && i.tamanho === tamanho;
+    });
+    var atual = item ? Number(item.qtd) : 0;
+    if (atual >= disponivel) {
+      return { ok: false, mensagem: "Você já levou o estoque de exemplo desta variação." };
+    }
+    var nova = Math.min(disponivel, atual + qtd);
+    if (item) item.qtd = nova;
+    else carrinho.itens.push({ id: id, cor: cor, tamanho: tamanho, qtd: nova });
+    gravarCarrinho(carrinho);
+    return {
+      ok: true,
+      mensagem: nova < atual + qtd ? "Ajustamos a quantidade ao estoque de exemplo." : "Peça adicionada ao carrinho."
+    };
+  }
+
+  function alterarQtd(chave, delta) {
+    var partes = abrirChave(chave);
+    var p = produto(partes.id);
+    if (!p) return;
+    var carrinho = lerCarrinho();
+    var item = carrinho.itens.find(function (i) {
+      return i.id === partes.id && i.cor === partes.cor && i.tamanho === partes.tamanho;
+    });
+    if (!item) return;
+    var disponivel = estoque(p, partes.cor, partes.tamanho);
+    var nova = Number(item.qtd) + delta;
+    if (nova <= 0) {
+      carrinho.itens = carrinho.itens.filter(function (i) { return i !== item; });
+      gravarCarrinho(carrinho);
+      return;
+    }
+    if (nova > disponivel) {
+      toast("O estoque de exemplo desta variação é " + disponivel + ".");
+      return;
+    }
+    item.qtd = nova;
+    gravarCarrinho(carrinho);
+  }
+
+  function remover(chave) {
+    var partes = abrirChave(chave);
+    var carrinho = lerCarrinho();
+    carrinho.itens = carrinho.itens.filter(function (i) {
+      return !(i.id === partes.id && i.cor === partes.cor && i.tamanho === partes.tamanho);
+    });
+    gravarCarrinho(carrinho);
+  }
+
+  function esvaziar() {
+    gravarCarrinho({ itens: [] });
+  }
+
+  function chaveItem(id, cor, tamanho) {
+    return [id, cor, tamanho].map(encodeURIComponent).join("|");
+  }
+
+  function abrirChave(chave) {
+    var partes = String(chave || "").split("|").map(function (parte) {
+      try { return decodeURIComponent(parte); } catch (e) { return parte; }
+    });
+    return { id: partes[0] || "", cor: partes[1] || "", tamanho: partes[2] || "" };
+  }
+
+  function fretesAtivos() {
+    return CFG.fretes.filter(function (frete) { return frete.ativo; });
+  }
+
+  function pagamentosAtivos() {
+    return CFG.pagamentos.filter(function (pagamento) { return pagamento.ativo; });
+  }
+
+  function fretePorId(id) {
+    return fretesAtivos().find(function (frete) { return frete.id === id; }) || null;
+  }
+
+  function pagamentoPorId(id) {
+    return pagamentosAtivos().find(function (pagamento) { return pagamento.id === id; }) || null;
+  }
+
+  function precoFrete(frete) {
+    if (!frete) return "";
+    return frete.preco === 0 ? "Grátis" : brl(frete.preco);
+  }
+
+  function linkWhatsapp(texto) {
+    return "https://wa.me/" + CFG.whatsapp + "?text=" + encodeURIComponent(texto || CFG.whatsappMensagem);
+  }
+
+  function lerFiltros() {
+    var q = new URLSearchParams(location.search);
+    function num(chave) {
+      if (!q.has(chave) || q.get(chave) === "") return null;
+      var n = Number(q.get(chave));
+      return Number.isFinite(n) ? n : null;
+    }
+    var ordens = ["relevancia", "novidades", "menor-preco", "maior-preco", "nome"];
+    var ordem = q.get("ordem") || "relevancia";
+    if (ordens.indexOf(ordem) === -1) ordem = "relevancia";
+    return {
+      cat: q.get("cat") || "",
+      marca: q.get("marca") || "",
+      colecao: q.get("colecao") || "",
+      tamanho: q.get("tamanho") || "",
+      cor: q.get("cor") || "",
+      q: (q.get("q") || "").trim(),
+      min: num("min"),
+      max: num("max"),
+      ordem: ordem
+    };
+  }
+
+  function passa(p, f) {
+    if (f.cat && p.categoria !== f.cat) return false;
+    if (f.marca && p.marca !== f.marca) return false;
+    if (f.colecao && p.colecoes.indexOf(f.colecao) === -1) return false;
+    if (f.tamanho && !temTamanho(p, f.tamanho)) return false;
+    if (f.cor && !p.variacoes.some(function (v) { return v.cor === f.cor; })) return false;
+    if (f.min !== null && p.preco < f.min) return false;
+    if (f.max !== null && p.preco > f.max) return false;
+    if (f.q) {
+      var blob = (p.nome + " " + p.descricao + " " + (p.marca || "") + " " + p.sku).toLocaleLowerCase("pt-BR");
+      if (blob.indexOf(f.q.toLocaleLowerCase("pt-BR")) === -1) return false;
+    }
+    return true;
+  }
+
+  function ordenar(lista, ordem) {
+    var copia = lista.slice();
+    function porNome(a, b) { return a.nome.localeCompare(b.nome, "pt-BR"); }
+    if (ordem === "menor-preco") copia.sort(function (a, b) { return a.preco - b.preco || porNome(a, b); });
+    else if (ordem === "maior-preco") copia.sort(function (a, b) { return b.preco - a.preco || porNome(a, b); });
+    else if (ordem === "nome") copia.sort(porNome);
+    else if (ordem === "novidades") copia.sort(function (a, b) { return Number(b.novidade) - Number(a.novidade) || b.ordem - a.ordem; });
+    else copia.sort(function (a, b) { return Number(b.destaque) - Number(a.destaque) || Number(b.novidade) - Number(a.novidade) || a.ordem - b.ordem; });
+    return copia;
+  }
+
+  function listar(filtros) {
+    var f = filtros || lerFiltros();
+    return ordenar(PRODUTOS.filter(function (p) { return passa(p, f); }), f.ordem);
+  }
+
+  function urlLista(parcial) {
+    var f = Object.assign({}, lerFiltros(), parcial || {});
+    var q = new URLSearchParams();
+    if (f.cat) q.set("cat", f.cat);
+    if (f.marca) q.set("marca", f.marca);
+    if (f.colecao) q.set("colecao", f.colecao);
+    if (f.tamanho) q.set("tamanho", f.tamanho);
+    if (f.cor) q.set("cor", f.cor);
+    if (f.q) q.set("q", f.q);
+    if (f.min !== null && f.min !== undefined && f.min !== "") q.set("min", String(f.min));
+    if (f.max !== null && f.max !== undefined && f.max !== "") q.set("max", String(f.max));
+    if (f.ordem && f.ordem !== "relevancia") q.set("ordem", f.ordem);
+    var texto = q.toString();
+    return "produtos.html" + (texto ? "?" + texto : "");
+  }
+
+  function coresDoCatalogo() {
+    var vistas = {};
+    var lista = [];
+    PRODUTOS.forEach(function (p) {
+      p.variacoes.forEach(function (v) {
+        if (!vistas[v.cor]) {
+          vistas[v.cor] = true;
+          lista.push({ cor: v.cor, hex: v.hex });
+        }
+      });
+    });
+    return lista;
+  }
+
+  function tamanhosPresentes() {
+    return CFG.tamanhosOrdem.filter(function (tamanho) {
+      return PRODUTOS.some(function (p) { return temTamanho(p, tamanho); });
+    });
+  }
+
+  function precoExtremos() {
+    var nums = PRODUTOS.map(function (p) { return p.preco; });
+    return { min: Math.min.apply(null, nums), max: Math.max.apply(null, nums) };
+  }
+
+  function cardProduto(p) {
+    var cat = categoria(p.categoria);
+    var foto = p.imagens[0];
+    var total = estoqueTotal(p);
+    var etiqueta = total === 0
+      ? '<span class="etiqueta esgotado">Esgotado</span>'
+      : (p.novidade ? '<span class="etiqueta">Novo</span>' : "");
+    var cores = p.variacoes.slice(0, 4).map(function (v) {
+      return '<span class="bolinha" style="background:' + hexSeguro(v.hex) + '"></span>';
+    }).join("");
+    return '<a class="card' + (total === 0 ? " card-esgotado" : "") + '" href="produto.html?id=' + encodeURIComponent(p.id) + '">' +
+      '<div class="foto">' + etiqueta + '<img src="' + esc(foto.src) + '" alt="' + esc(foto.alt) + '" loading="lazy"></div>' +
+      '<div class="card-txt"><p class="card-cat">' + esc(cat ? cat.nome : "") + "</p><h3>" + esc(p.nome) + "</h3>" +
+      '<p class="preco">' + brl(p.preco) + '</p><div class="bolinhas" aria-hidden="true">' + cores + "</div></div></a>";
+  }
+
+  function migalhas(itens) {
+    var partes = [{ nome: "Início", href: "index.html" }].concat(itens || []);
+    return '<nav class="migalhas" aria-label="Trilha">' + partes.map(function (parte, indice) {
+      var ultimo = indice === partes.length - 1;
+      if (ultimo || !parte.href) return '<span aria-current="page">' + esc(parte.nome) + "</span>";
+      return '<a href="' + esc(parte.href) + '">' + esc(parte.nome) + "</a>";
+    }).join('<span aria-hidden="true"> / </span>') + "</nav>";
+  }
+
+  function htmlFretes(selecionado, nome) {
+    return fretesAtivos().map(function (frete) {
+      var marcado = frete.id === selecionado ? " checked" : "";
+      return '<label class="opcao-frete"><input type="radio" name="' + esc(nome) + '" value="' + esc(frete.id) + '"' + marcado + ">" +
+        "<span><strong>" + esc(frete.nome) + "</strong><small>exemplo · " + esc(frete.prazo) + "</small><em>" + esc(frete.texto) + "</em></span>" +
+        "<b>" + precoFrete(frete) + "</b></label>";
+    }).join("");
+  }
+
+  function formatarEndereco(endereco) {
+    if (!endereco) return "";
+    return [endereco.rua, endereco.numero, endereco.complemento, endereco.bairro, endereco.cidade, endereco.cep].filter(Boolean).join(", ");
+  }
+
+  var toastTimer = 0;
+  function toast(mensagem) {
+    var el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = mensagem;
+    el.classList.add("visivel");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () { el.classList.remove("visivel"); }, 2600);
+  }
+
+  function htmlTopo() {
+    var links = CFG.categorias.map(function (cat) {
+      return '<a href="produtos.html?cat=' + esc(cat.id) + '">' + esc(cat.nome === "Festa & Ocasiões" ? "Festa" : cat.nome) + "</a>";
+    }).join("");
+    return '' +
+      '<a class="pular" href="#conteudo">Ir para o conteúdo</a>' +
+      '<div class="barra-anuncio"><span class="barra-longa">' + esc(CFG.slogan) + " · Delivery em Ilhéus · " + esc(CFG.local.nome) + '</span><span class="barra-curta">' + esc(CFG.slogan) + " · Ilhéus · loja 22</span></div>" +
+      '<p class="aviso-exemplo">' + esc(CFG.avisoExemplo) + "</p>" +
+      '<header class="topo">' +
+        '<button type="button" class="icone abre-menu" aria-expanded="false" aria-controls="menu-mobile" id="abre-menu" aria-label="Abrir menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16M4 12h16M4 17h12"/></svg></button>' +
+        '<a class="marca" href="index.html"><img src="assets/logo.jpg" alt=""><span>Dendê</span></a>' +
+        '<nav class="menu-desktop" aria-label="Principal"><a href="index.html">Início</a>' + links + '<a href="sobre.html">Sobre</a></nav>' +
+        '<form class="busca" action="produtos.html" method="get" role="search">' +
+          '<label class="sr" for="busca-q">Buscar</label>' +
+          '<input id="busca-q" name="q" type="search" placeholder="Buscar peça" maxlength="60">' +
+        "</form>" +
+        '<button type="button" class="icone abre-busca" id="abre-busca" aria-label="Abrir busca">' +
+          '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>' +
+        "</button>" +
+        '<a class="btn sm topo-wa" data-wa href="https://wa.me/' + esc(CFG.whatsapp) + '">WhatsApp</a>' +
+        '<button type="button" class="icone" id="abre-carrinho" aria-label="Abrir carrinho">' +
+          '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>' +
+          '<span class="selo-qtd" data-qtd hidden>0</span>' +
+        "</button>" +
+      "</header>" +
+      '<div id="menu-mobile" class="menu-mobile" aria-hidden="true">' +
+        '<div class="menu-topo"><p class="script">Dendê</p><button type="button" class="icone" id="fecha-menu" aria-label="Fechar menu">×</button></div>' +
+        '<a href="index.html">Início</a>' + links +
+        '<a href="produtos.html">Todas as peças</a>' +
+        '<a href="sobre.html">Sobre</a><a href="contato.html">Contato</a><a href="trocas.html">Trocas</a>' +
+      "</div>";
+  }
+
+  function htmlRodape() {
+    var loja = CFG.categorias.map(function (cat) {
+      return '<li><a href="produtos.html?cat=' + esc(cat.id) + '">' + esc(cat.nome) + "</a></li>";
+    }).join("");
+    return '' +
+      '<footer class="rodape"><div class="envolve rodape-grade">' +
+        "<div><img src=\"assets/logo.jpg\" alt=\"\"><p class=\"script\">" + esc(CFG.slogan) + "</p>" +
+          "<p>por " + esc(CFG.donas) + " • " + esc(CFG.local.nome) + ", " + esc(CFG.local.linha) + "</p></div>" +
+        "<div><h2>Loja</h2><ul><li><a href=\"produtos.html\">Todas as peças</a></li>" + loja + "<li><a href=\"sobre.html\">Sobre</a></li></ul></div>" +
+        "<div><h2>Ajuda</h2><ul><li><a href=\"trocas.html\">Trocas e devoluções</a></li><li><a href=\"contato.html\">Contato</a></li><li><a href=\"carrinho.html\">Carrinho</a></li>" +
+          '<li><a data-wa href="https://wa.me/' + esc(CFG.whatsapp) + '">WhatsApp ' + esc(CFG.whatsappExibicao) + "</a></li></ul></div>" +
+        "<div><h2>Visite</h2><p>" + esc(CFG.local.nome) + "<br>" + esc(CFG.local.linha) + "</p><p>" + esc(CFG.local.horario) + "</p>" +
+          '<p><a data-maps href="' + esc(CFG.local.maps) + '" target="_blank" rel="noopener">Abrir no Google Maps</a><br>' +
+          '<a data-ig href="' + esc(CFG.instagramUrl) + '" target="_blank" rel="noopener">' + esc(CFG.instagramHandle) + "</a></p></div>" +
+      "</div><div class=\"envolve rodape-base\"><small>© <span id=\"ano\"></span> Boutique Dendê. Todos os direitos reservados.</small>" +
+      "<small>Protótipo de loja para validação. Catálogo de exemplo. Nenhum pedido é cobrado.</small></div></footer>";
+  }
+
+  function htmlExtras() {
+    return '' +
+      '<div class="overlay" id="overlay"></div>' +
+      '<aside id="gaveta" class="gaveta" aria-hidden="true" aria-label="Carrinho">' +
+        '<div class="gaveta-topo"><h2>Carrinho</h2><button type="button" class="icone" id="fecha-gaveta" aria-label="Fechar carrinho">×</button></div>' +
+        '<div class="gaveta-corpo" id="gaveta-corpo"></div>' +
+        '<div class="gaveta-rodape" id="gaveta-rodape">' +
+          '<div class="linha-preco"><span>Subtotal</span><strong id="gaveta-subtotal"></strong></div>' +
+          '<p class="nota">Frete na próxima etapa. Os valores de entrega são exemplos.</p>' +
+          '<div class="botoes" id="gaveta-acoes"><a class="btn ghost cheia" href="carrinho.html">Ver carrinho</a><a class="btn cheia" href="checkout.html">Fechar pedido</a></div>' +
+        "</div>" +
+      "</aside>" +
+      '<div id="guia" class="modal" role="dialog" aria-modal="true" aria-labelledby="guia-titulo" aria-hidden="true">' +
+        '<div class="modal-caixa"><button type="button" class="fechar-abs" id="fecha-guia" aria-label="Fechar guia">×</button>' +
+          '<p class="selo-placeholder">Texto provisório</p><h2 id="guia-titulo">Guia de tamanhos</h2>' +
+          "<p>A loja ainda não passou a tabela oficial. Este quadro só mostra o lugar onde a tabela entra na página do produto. Não use estes campos para escolher tamanho.</p>" +
+          "<table><thead><tr><th>Tamanho</th><th>Busto</th><th>Cintura</th><th>Quadril</th></tr></thead><tbody>" +
+          "<tr><td>PP</td><td>a confirmar</td><td>a confirmar</td><td>a confirmar</td></tr>" +
+          "<tr><td>P</td><td>a confirmar</td><td>a confirmar</td><td>a confirmar</td></tr>" +
+          "<tr><td>M</td><td>a confirmar</td><td>a confirmar</td><td>a confirmar</td></tr>" +
+          "<tr><td>G</td><td>a confirmar</td><td>a confirmar</td><td>a confirmar</td></tr>" +
+          "<tr><td>GG</td><td>a confirmar</td><td>a confirmar</td><td>a confirmar</td></tr>" +
+          "</tbody></table><p class=\"nota\">Modelo de exemplo, a confirmar com Tay e Dulce.</p></div></div>" +
+      '<div id="toast" class="toast" role="status" aria-live="polite"></div>' +
+      '<a class="float" data-wa aria-label="WhatsApp" href="https://wa.me/' + esc(CFG.whatsapp) + '">' +
+        '<svg viewBox="0 0 32 32" width="30" height="30" fill="#fff" aria-hidden="true"><path d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5 1-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.6 3.6 0 0 0-1.1 2.7 6.3 6.3 0 0 0 1.3 3.3 14.4 14.4 0 0 0 5.5 4.9c2 .9 2.8 1 3.9.8a3.3 3.3 0 0 0 2.1-1.5 2.7 2.7 0 0 0 .2-1.5c-.1-.2-.3-.3-.6-.5z"/></svg>' +
+      "</a>";
+  }
+
+  function renderGaveta() {
+    var corpo = document.getElementById("gaveta-corpo");
+    var sub = document.getElementById("gaveta-subtotal");
+    var rodape = document.getElementById("gaveta-rodape");
+    if (!corpo) return;
+    var linhas = linhasCarrinho();
+    if (!linhas.length) {
+      corpo.innerHTML = '<p class="vazio">Sua sacola ainda está vazia.</p><a class="btn" href="produtos.html">Ver peças</a>';
+      if (rodape) rodape.hidden = true;
+      return;
+    }
+    if (rodape) rodape.hidden = false;
+    corpo.innerHTML = linhas.map(function (linha) {
+      var item = linha.item;
+      var chave = chaveItem(item.id, item.cor, item.tamanho);
+      var foto = linha.produto.imagens[0];
+      return '<article class="item-carrinho"><img src="' + esc(foto.src) + '" alt="' + esc(foto.alt) + '">' +
+        "<div><h3>" + esc(linha.produto.nome) + "</h3><p>" + esc(item.cor) + " · " + esc(item.tamanho) + "</p>" +
+        '<div class="linha-preco"><div class="qtd">' +
+          '<button type="button" data-carrinho="menos" data-chave="' + esc(chave) + '" aria-label="Diminuir quantidade">−</button>' +
+          "<span>" + esc(item.qtd) + "</span>" +
+          '<button type="button" data-carrinho="mais" data-chave="' + esc(chave) + '" aria-label="Aumentar quantidade">+</button>' +
+        "</div><strong>" + brl(linha.total) + "</strong></div>" +
+        '<button type="button" class="link-texto" data-carrinho="remover" data-chave="' + esc(chave) + '">Remover</button></div></article>';
+    }).join("");
+    if (sub) sub.textContent = brl(subtotal());
+  }
+
+  function atualizarBadge() {
+    var n = qtdTotal();
+    document.querySelectorAll("[data-qtd]").forEach(function (el) {
+      el.textContent = String(n);
+      if (n === 0) el.setAttribute("hidden", "");
+      else el.removeAttribute("hidden");
+    });
+    var botao = document.getElementById("abre-carrinho");
+    if (botao) botao.setAttribute("aria-label", n ? "Abrir carrinho, " + n + (n === 1 ? " item" : " itens") : "Abrir carrinho");
+  }
+
+  function atualizarTudoCarrinho() {
+    atualizarBadge();
+    renderGaveta();
+  }
+
+  function syncInert() {
+    var gaveta = document.getElementById("gaveta");
+    var menu = document.getElementById("menu-mobile");
+    var guia = document.getElementById("guia");
+    if (gaveta) {
+      gaveta.inert = !document.body.classList.contains("carrinho-aberto");
+      gaveta.setAttribute("aria-hidden", gaveta.inert ? "true" : "false");
+    }
+    if (menu) {
+      menu.inert = !document.body.classList.contains("menu-aberto");
+      menu.setAttribute("aria-hidden", menu.inert ? "true" : "false");
+    }
+    if (guia) {
+      guia.inert = !guia.classList.contains("aberto");
+      guia.setAttribute("aria-hidden", guia.inert ? "true" : "false");
+    }
+  }
+
+  function abrirGaveta() {
+    document.body.classList.remove("menu-aberto", "filtros-abertos");
+    document.body.classList.add("carrinho-aberto");
+    var abre = document.getElementById("abre-menu");
+    if (abre) abre.setAttribute("aria-expanded", "false");
+    syncInert();
+    var fecha = document.getElementById("fecha-gaveta");
+    if (fecha) fecha.focus();
+  }
+
+  function fecharGaveta() {
+    document.body.classList.remove("carrinho-aberto");
+    syncInert();
+  }
+
+  function abrirMenu() {
+    document.body.classList.remove("carrinho-aberto", "filtros-abertos");
+    document.body.classList.add("menu-aberto");
+    var abre = document.getElementById("abre-menu");
+    if (abre) abre.setAttribute("aria-expanded", "true");
+    syncInert();
+    var fecha = document.getElementById("fecha-menu");
+    if (fecha) fecha.focus();
+  }
+
+  function fecharMenu() {
+    document.body.classList.remove("menu-aberto");
+    var abre = document.getElementById("abre-menu");
+    if (abre) abre.setAttribute("aria-expanded", "false");
+    syncInert();
+  }
+
+  function abrirGuia() {
+    var guia = document.getElementById("guia");
+    if (!guia) return;
+    guia.classList.add("aberto");
+    document.body.classList.add("modal-aberto");
+    syncInert();
+    var fecha = document.getElementById("fecha-guia");
+    if (fecha) fecha.focus();
+  }
+
+  function fecharGuia() {
+    var guia = document.getElementById("guia");
+    if (guia) guia.classList.remove("aberto");
+    document.body.classList.remove("modal-aberto");
+    syncInert();
+  }
+
+  function fecharCamadas() {
+    fecharGaveta();
+    fecharMenu();
+    fecharGuia();
+    document.body.classList.remove("filtros-abertos");
+    var topo = document.querySelector(".topo");
+    if (topo) topo.classList.remove("busca-aberta");
+    var filtros = document.getElementById("abre-filtros");
+    if (filtros) filtros.setAttribute("aria-expanded", "false");
+  }
+
+  function ligarAtalhos() {
+    document.querySelectorAll("[data-wa]").forEach(function (el) {
+      var texto = el.getAttribute("data-wa");
+      el.href = linkWhatsapp(texto || CFG.whatsappMensagem);
+      el.target = "_blank";
+      el.rel = "noopener";
+    });
+    document.querySelectorAll("[data-ig]").forEach(function (el) {
+      el.href = CFG.instagramUrl;
+      el.target = "_blank";
+      el.rel = "noopener";
+    });
+    document.querySelectorAll("[data-maps]").forEach(function (el) {
+      el.href = CFG.local.maps;
+      el.target = "_blank";
+      el.rel = "noopener";
+    });
+    var ano = document.getElementById("ano");
+    if (ano) ano.textContent = String(new Date().getFullYear());
+    var busca = document.getElementById("busca-q");
+    if (busca && !busca.value) busca.value = lerFiltros().q;
+  }
+
+  function ligarChrome() {
+    var abreMenuBtn = document.getElementById("abre-menu");
+    var fechaMenuBtn = document.getElementById("fecha-menu");
+    var abreCarrinho = document.getElementById("abre-carrinho");
+    var fechaGaveta = document.getElementById("fecha-gaveta");
+    var overlay = document.getElementById("overlay");
+    var abreBusca = document.getElementById("abre-busca");
+    var gaveta = document.getElementById("gaveta");
+    var guia = document.getElementById("guia");
+    if (abreMenuBtn) abreMenuBtn.addEventListener("click", abrirMenu);
+    if (fechaMenuBtn) fechaMenuBtn.addEventListener("click", fecharMenu);
+    if (abreCarrinho) abreCarrinho.addEventListener("click", abrirGaveta);
+    if (fechaGaveta) fechaGaveta.addEventListener("click", fecharGaveta);
+    if (overlay) overlay.addEventListener("click", fecharCamadas);
+    if (abreBusca) abreBusca.addEventListener("click", function () {
+      var topo = document.querySelector(".topo");
+      if (!topo) return;
+      topo.classList.toggle("busca-aberta");
+      if (topo.classList.contains("busca-aberta")) {
+        var campo = document.getElementById("busca-q");
+        if (campo) campo.focus();
+      }
+    });
+    if (gaveta) gaveta.addEventListener("click", function (evento) {
+      var botao = evento.target.closest("[data-carrinho]");
+      if (!botao) return;
+      var acao = botao.getAttribute("data-carrinho");
+      var chave = botao.getAttribute("data-chave");
+      if (acao === "mais") alterarQtd(chave, 1);
+      if (acao === "menos") alterarQtd(chave, -1);
+      if (acao === "remover") remover(chave);
+    });
+    if (guia) guia.addEventListener("click", function (evento) {
+      if (evento.target === guia || evento.target.id === "fecha-guia") fecharGuia();
+    });
+    document.addEventListener("keydown", function (evento) {
+      if (evento.key === "Escape") fecharCamadas();
+    });
+    document.addEventListener("bd:carrinho", atualizarTudoCarrinho);
+    window.addEventListener("pageshow", atualizarTudoCarrinho);
+    syncInert();
+    ligarAtalhos();
+    atualizarTudoCarrinho();
+  }
+
+  var chrome = document.getElementById("chrome");
+  var rodape = document.getElementById("rodape");
+  if (chrome) chrome.innerHTML = htmlTopo();
+  if (rodape) rodape.innerHTML = htmlRodape();
+  document.body.insertAdjacentHTML("beforeend", htmlExtras());
+  ligarChrome();
+
+  globalThis.BD = {
+    CFG: CFG,
+    PRODUTOS: PRODUTOS,
+    esc: esc,
+    brl: brl,
+    digitos: digitos,
+    categoria: categoria,
+    colecao: colecao,
+    produto: produto,
+    temTamanho: temTamanho,
+    estoque: estoque,
+    estoqueTotal: estoqueTotal,
+    qtdNoCarrinho: qtdNoCarrinho,
+    qtdTotal: qtdTotal,
+    subtotal: subtotal,
+    linhasCarrinho: linhasCarrinho,
+    adicionar: adicionar,
+    alterarQtd: alterarQtd,
+    remover: remover,
+    esvaziar: esvaziar,
+    chaveItem: chaveItem,
+    fretesAtivos: fretesAtivos,
+    pagamentosAtivos: pagamentosAtivos,
+    fretePorId: fretePorId,
+    pagamentoPorId: pagamentoPorId,
+    precoFrete: precoFrete,
+    htmlFretes: htmlFretes,
+    linkWhatsapp: linkWhatsapp,
+    lerFiltros: lerFiltros,
+    listar: listar,
+    urlLista: urlLista,
+    coresDoCatalogo: coresDoCatalogo,
+    tamanhosPresentes: tamanhosPresentes,
+    precoExtremos: precoExtremos,
+    cardProduto: cardProduto,
+    migalhas: migalhas,
+    formatarEndereco: formatarEndereco,
+    toast: toast,
+    abrirGaveta: abrirGaveta,
+    fecharGaveta: fecharGaveta,
+    abrirGuia: abrirGuia,
+    fecharGuia: fecharGuia,
+    lerSession: function (chave, fallback) { return lerStorage(sessionStorage, chave, fallback); },
+    gravarSession: function (chave, valor) { gravarStorage(sessionStorage, chave, valor); },
+    apagarSession: function (chave) {
+      try { sessionStorage.removeItem(chave); } catch (e) { /* ignora */ }
+    }
+  };
+})();

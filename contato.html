@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#FBF4E8">
+<title>Contato • Boutique Dendê</title>
+<meta name="description" content="Fale com a Boutique Dendê pelo WhatsApp (73) 98106-3659 ou visite a loja 22 do Vintage Mall, em Ilhéus.">
+<link rel="icon" href="assets/logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Great+Vibes&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/loja.css">
+</head>
+<body>
+<div id="chrome"></div>
+<main id="conteudo" class="pagina">
+  <div class="envolve">
+    <p class="sobretitulo">Fale com a loja</p>
+    <h1>Contato</h1>
+    <div class="checkout-layout">
+      <div>
+        <p>O atendimento é pelo WhatsApp e pelo Instagram. A loja não publica outro telefone nem e-mail nesta página.</p>
+        <p><a class="btn" data-wa="Olá, Tay e Dulce! Vim pelo site e quero conhecer as novidades da Boutique Dendê." href="https://wa.me/5573981063659?text=Ol%C3%A1%2C%20Tay%20e%20Dulce!%20Vim%20pelo%20site%20e%20quero%20conhecer%20as%20novidades%20da%20Boutique%20Dend%C3%AA.">WhatsApp (73) 98106-3659</a></p>
+        <p><a data-ig href="https://www.instagram.com/boutique_dende/" target="_blank" rel="noopener">Instagram @boutique_dende</a></p>
+        <h2>Escreva e abra no WhatsApp</h2>
+        <p class="nota">Este formulário não envia nada para um servidor. Ele só monta a mensagem.</p>
+        <form id="form-contato" novalidate>
+          <div class="campos">
+            <label class="campo"><span>Nome</span><input name="nome" maxlength="80" autocomplete="name"></label>
+            <label class="campo"><span>Mensagem</span><textarea name="mensagem" maxlength="600"></textarea></label>
+            <p id="aviso-contato" class="erro" role="status"></p>
+            <button class="btn" type="submit">Montar mensagem</button>
+            <a class="btn ghost" id="link-contato-wa" hidden href="https://wa.me/5573981063659">Abrir no WhatsApp</a>
+          </div>
+        </form>
+      </div>
+      <aside class="resumo">
+        <h2>Visite</h2>
+        <p>Vintage Mall, loja 22<br>Centro, Ilhéus – BA</p>
+        <p>Consulte nosso horário de atendimento pelo WhatsApp.</p>
+        <p><a class="btn ghost" data-maps href="https://www.google.com/maps/search/?api=1&query=Vintage+Mall+Ilh%C3%A9us+BA" target="_blank" rel="noopener">Abrir no Google Maps</a></p>
+        <iframe title="Mapa Vintage Mall Ilhéus" loading="lazy" src="https://maps.google.com/maps?q=Vintage%20Mall%2C%20Centro%2C%20Ilh%C3%A9us%20-%20BA&z=16&output=embed" style="width:100%;height:240px;border:0;border-radius:14px;margin-top:1rem"></iframe>
+      </aside>
+    </div>
+  </div>
+</main>
+<div id="rodape"></div>
+<script src="config.js"></script>
+<script src="data/produtos.js"></script>
+<script src="js/loja.js"></script>
+<script src="js/contato.js"></script>
+</body>
+</html>
